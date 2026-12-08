@@ -4,6 +4,8 @@ A collection of local plugins and install tracking for my global [OpenCode](http
 
 **Default model:** `spark/qwen4-heretic` (since 2026-12-08) for the top-level `model` and the built-in `build` and `plan` agents. It is a llama.cpp server on Wybe's DGX Spark, reached over Tailscale with an API key read from `~/.config/opencode/secrets/spark-qwen4-key`.
 
+Thinking levels: the model has variants `off`, `low`, `high` and `xhigh`. `build` runs on `low`, `plan` on `high`, and the extra primary agent `deep` on `xhigh` for long tasks (Tab to switch).
+
 > **Tip:** Using an AI coding assistant? Skip to the [LLM Install](#llm-install) section and paste the instructions directly into your assistant for automated setup.
 
 ## Plugins
