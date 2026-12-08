@@ -1,14 +1,12 @@
 {
   "globalConfig": "/Users/mikkel/.config/opencode/opencode.json",
   "defaultModel": {
-    "model": "openai/gpt-5.6-luna",
+    "model": "spark/qwen4-heretic",
     "agents": {
-      "build": "xhigh",
-      "plan": {
-        "model": "openai/gpt-5.6-sol",
-        "variant": "high"
-      }
-    }
+      "build": "spark/qwen4-heretic",
+      "plan": "spark/qwen4-heretic"
+    },
+    "since": "2026-12-08"
   },
   "plugins": [
     {
@@ -48,16 +46,16 @@
         "magic-compact",
         "magic-stats"
       ],
-      "status": "disabled 2026-12-08: no OpenCode 2 release (latest 1.2.2 has only the V1 export); removed from opencode.json and tui.json plugin arrays"
+      "status": "removed 2026-12-08: no OpenCode 2 release (latest 1.2.2 has only the V1 export); removed from opencode.json, tui.json and cli.json, cached package deleted"
     },
     {
       "name": "image-downscale",
       "type": "local-auto-plugin",
       "source": "image-downscale/src/plugins/image-downscale.ts",
-      "installedPluginPath": "/Users/mikkel/.config/opencode/plugins/image-downscale.ts",
+      "installedPluginPath": "/Users/mikkel/.config/opencode/plugins-disabled/image-downscale.ts",
       "installedHelperPath": "/Users/mikkel/.config/opencode/lib/image-downscale.ts",
       "dependency": "sharp",
-      "status": "ported to OpenCode 2 on 2026-12-08 (session context hook); OpenCode 2.4.6 already scales uploads to 2000px JPEG, so it mainly covers tool-result images",
+      "status": "disabled 2026-12-08: OpenCode 2.4.6 scales uploads to 2000px JPEG itself; plugin moved to plugins-disabled (ported to OpenCode 2 earlier the same day)",
       "hook": "session.hook(\"context\")"
     },
     {

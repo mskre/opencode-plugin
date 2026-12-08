@@ -2,13 +2,15 @@
 
 A collection of local plugins and install tracking for my global [OpenCode](https://opencode.ai) setup.
 
-**Default model:** `openai/gpt-5.6-luna` with the `xhigh` variant for the built-in `build` agent. The built-in `plan` agent uses `openai/gpt-5.6-sol` with the `high` variant.
+**Default model:** `spark/qwen4-heretic` (since 2026-12-08) for the top-level `model` and the built-in `build` and `plan` agents. It is a llama.cpp server on Wybe's DGX Spark, reached over Tailscale with an API key read from `~/.config/opencode/secrets/spark-qwen4-key`.
 
 > **Tip:** Using an AI coding assistant? Skip to the [LLM Install](#llm-install) section and paste the instructions directly into your assistant for automated setup.
 
 ## Plugins
 
-### [image-downscale](./image-downscale)
+### [image-downscale](./image-downscale) (disabled)
+
+**Disabled 2026-12-08.** OpenCode 2.4.6 scales uploaded images to 2000px JPEG on its own. The plugin file was moved to `~/.config/opencode/plugins-disabled/image-downscale.ts` so OpenCode no longer auto-loads it. To re-enable, move it back to `~/.config/opencode/plugins/`.
 
 Automatically downscales oversized uploaded images so the longest side is at most 2000px. Leaves text, PDFs, animated GIFs, and small images unchanged. Fails open on errors -- if an image can't be processed, it passes through unmodified.
 
@@ -40,7 +42,7 @@ OpenCode adapter for `free-coding-models` (FCM): scans free coding LLM providers
 - `@nick-vi/opencode-type-inject@latest` for direct type injection support.
 - `opencode-goal-plugin@latest` for the `/goal` session objective and auto-continue workflow.
 - `opencode-claude-auth@latest` re-enabled 2026-09-12 in `opencode.json` to use Anthropic models via Claude Code credentials. Run `claude auth login --claudeai` if logged out, then restart OpenCode. `disabled-plugins.json` was not respected by OpenCode when previously disabling this plugin; remove the entry from the `plugin` array to disable it.
-- `magic-compact` is disabled since 2026-12-08. The latest release (1.2.2, 2026-08-02) only has the V1 export, and OpenCode 2 rejects it. It was removed from the `plugin` arrays in `opencode.json` and `tui.json`. Re-add it when a release exports an OpenCode 2 definition (`id` plus `setup`).
+- `magic-compact` is disabled since 2026-12-08. The latest release (1.2.2, 2026-08-02) only has the V1 export, and OpenCode 2 rejects it. It was removed from the `plugin` arrays in `opencode.json` and `tui.json`, and from `plugins` in `cli.json` (the OpenCode 2 TUI config, which still loaded it). Its cached package in `~/.cache/opencode` was deleted. Re-add it when a release exports an OpenCode 2 definition (`id` plus `setup`).
 
 ## MCP Servers
 
