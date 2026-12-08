@@ -178,27 +178,86 @@ describe("rewriteMessageParts", () => {
   })
 })
 
-describe("ImageDownscalePlugin", () => {
-  test("rewrites oversized image parts inside experimental.chat.messages.transform", async () => {
-    const plugin = await ImageDownscalePlugin({} as never)
-    const largeImage = await createImageDataUrl({ width: 2800, height: 1400, mime: "image/png" })
-    const output = {
-      messages: [
-        {
-          info: { role: "user" },
-          parts: [
-            { type: "text", text: "hello" },
-            { type: "file", mime: "image/png", filename: "upload.png", url: largeImage },
-          ],
+describe("ImageDownscalePlugin (OpenCode 2)", () => {
+  test("exports a default definition with an id and a setup function", () => {
+    expect(ImageDownscalePlugin.id).toBe("image-downscale")
+    expect(typeof ImageDownscalePlugin.setup).toBe("function")
+  })
+
+  async function runContextHook(messages: Array<{ role: string; content: unknown[] }>) {
+    let hook: ((event: { messages: typeof messages }) => Promise<void> | void) | undefined
+    let disposed = false
+    const cleanup = await ImageDownscalePlugin.setup({
+      session: {
+        hook: async (name: string, callback: typeof hook) => {
+          expect(name).toBe("context")
+          hook = callback
+          return { dispose: () => { disposed = true } }
         },
-      ],
-    }
+      },
+    } as never)
+    const event = { messages }
+    await hook!(event)
+    await cleanup?.()
+    expect(disposed).toBe(true)
+    return event.messages
+  }
 
-    await plugin["experimental.chat.messages.transform"]?.({}, output)
-    const dimensions = await getDimensions(output.messages[0].parts[1].url)
+  test("downscales media parts given as data URL, raw base64 or bytes", async () => {
+    const largeUrl = await createImageDataUrl({ width: 2800, height: 1400, mime: "image/png" })
+    const smallUrl = await createImageDataUrl({ width: 800, height: 600, mime: "image/png" })
+    const rawBase64 = largeUrl.slice(largeUrl.indexOf(",") + 1)
+    const bytes = new Uint8Array(Buffer.from(rawBase64, "base64"))
 
-    expect(dimensions.width).toBe(MAX_IMAGE_DIMENSION)
-    expect(dimensions.height).toBe(1000)
-    expect(output.messages[0].parts[0]).toEqual({ type: "text", text: "hello" })
+    const messages = await runContextHook([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "hello" },
+          { type: "media", mediaType: "image/png", data: largeUrl },
+          { type: "media", mediaType: "image/png", data: rawBase64 },
+          { type: "media", mediaType: "image/png", data: bytes },
+          { type: "media", mediaType: "image/png", data: smallUrl },
+          { type: "media", mediaType: "image/png", data: "https://example.com/a.png" },
+        ],
+      },
+    ])
+    const parts = messages[0].content as Array<{ type: string; data?: unknown; text?: string }>
+
+    expect(parts[0]).toEqual({ type: "text", text: "hello" })
+    expect((await getDimensions(parts[1].data as string)).width).toBe(MAX_IMAGE_DIMENSION)
+    expect(parts[2].data as string).not.toContain("data:")
+    expect((await getDimensions(`data:image/png;base64,${parts[2].data}`)).height).toBe(1000)
+    expect(parts[3].data).toBeInstanceOf(Uint8Array)
+    expect((await sharp(parts[3].data as Uint8Array).metadata()).width).toBe(MAX_IMAGE_DIMENSION)
+    expect(parts[4].data).toBe(smallUrl)
+    expect(parts[5].data).toBe("https://example.com/a.png")
+  })
+
+  test("downscales image files inside tool results", async () => {
+    const largeUrl = await createImageDataUrl({ width: 1400, height: 2800, mime: "image/jpeg" })
+    const messages = await runContextHook([
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            id: "call_1",
+            name: "read",
+            result: {
+              type: "content",
+              value: [
+                { type: "text", text: "image" },
+                { type: "file", mime: "image/jpeg", uri: largeUrl },
+              ],
+            },
+          },
+        ],
+      },
+    ])
+    const part = messages[0].content[0] as { result: { value: Array<{ uri?: string }> } }
+
+    expect((await getDimensions(part.result.value[1].uri!)).height).toBe(MAX_IMAGE_DIMENSION)
+    expect(part.result.value[0]).toEqual({ type: "text", text: "image" })
   })
 })

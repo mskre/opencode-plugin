@@ -83,3 +83,61 @@ export async function rewriteMessageParts<T extends FileLikePart>(parts: T[]) {
     }),
   )
 }
+
+// OpenCode 2: the session `context` hook hands over model messages
+// (`@opencode-ai/ai` Message). Images are `media` parts whose `data` is a
+// data URL, raw base64 or bytes, or `file` items inside a tool result.
+
+type ContentPartLike = {
+  type?: string
+  mediaType?: string
+  data?: unknown
+  result?: { type?: string; value?: unknown }
+}
+
+type ToolFileLike = { type?: string; mime?: string; uri?: unknown }
+
+function base64Of(dataUrl: string) {
+  return dataUrl.slice(dataUrl.indexOf(",") + 1)
+}
+
+export async function downscaleMediaData(data: unknown, mime: string): Promise<unknown> {
+  if (data instanceof Uint8Array) {
+    const url = `data:${mime};base64,${Buffer.from(data).toString("base64")}`
+    const resized = await downscaleImageDataUrl(url, mime)
+    return resized === url ? data : new Uint8Array(Buffer.from(base64Of(resized), "base64"))
+  }
+  if (typeof data !== "string") return data
+  if (data.startsWith("data:")) return downscaleImageDataUrl(data, mime)
+  // http(s):, file: and other URLs are left to the provider.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(data)) return data
+  const url = `data:${mime};base64,${data}`
+  const resized = await downscaleImageDataUrl(url, mime)
+  return resized === url ? data : base64Of(resized)
+}
+
+async function rewriteToolFile(item: ToolFileLike) {
+  if (item?.type !== "file" || !item.mime?.startsWith("image/")) return item
+  const uri = await downscaleMediaData(item.uri, item.mime)
+  return uri === item.uri ? item : { ...item, uri }
+}
+
+export async function rewriteContentPart<T extends ContentPartLike>(part: T): Promise<T> {
+  if (part?.type === "media" && part.mediaType?.startsWith("image/")) {
+    const data = await downscaleMediaData(part.data, part.mediaType)
+    return data === part.data ? part : { ...part, data }
+  }
+  if (part?.type === "tool-result" && part.result?.type === "content" && Array.isArray(part.result.value)) {
+    const value = await Promise.all(part.result.value.map(rewriteToolFile))
+    const changed = value.some((item, index) => item !== (part.result!.value as unknown[])[index])
+    return changed ? { ...part, result: { ...part.result, value } } : part
+  }
+  return part
+}
+
+export async function rewriteContextMessages(messages: Array<{ content?: unknown }>) {
+  for (const message of messages) {
+    if (!Array.isArray(message.content)) continue
+    message.content = await Promise.all(message.content.map(rewriteContentPart))
+  }
+}

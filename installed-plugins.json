@@ -42,9 +42,13 @@
       "name": "magic-compact",
       "type": "npm",
       "spec": "magic-compact",
-      "version": "1.1.0",
-      "configuredIn": ["plugin", "/Users/mikkel/.config/opencode/tui.json"],
-      "commands": ["magic-compact", "magic-stats"]
+      "version": "1.2.2",
+      "configuredIn": [],
+      "commands": [
+        "magic-compact",
+        "magic-stats"
+      ],
+      "status": "disabled 2026-12-08: no OpenCode 2 release (latest 1.2.2 has only the V1 export); removed from opencode.json and tui.json plugin arrays"
     },
     {
       "name": "image-downscale",
@@ -52,36 +56,50 @@
       "source": "image-downscale/src/plugins/image-downscale.ts",
       "installedPluginPath": "/Users/mikkel/.config/opencode/plugins/image-downscale.ts",
       "installedHelperPath": "/Users/mikkel/.config/opencode/lib/image-downscale.ts",
-      "dependency": "sharp"
+      "dependency": "sharp",
+      "status": "ported to OpenCode 2 on 2026-12-08 (session context hook); OpenCode 2.4.6 already scales uploads to 2000px JPEG, so it mainly covers tool-result images",
+      "hook": "session.hook(\"context\")"
     },
     {
       "name": "ponytail",
       "type": "external-checkout",
       "source": "https://github.com/DietrichGebert/ponytail",
       "checkout": "/Users/mikkel/.config/opencode/vendor/ponytail",
-      "pluginPath": "/Users/mikkel/.config/opencode/vendor/ponytail/.opencode/plugins/ponytail.mjs",
+      "pluginPath": "/Users/mikkel/.config/opencode/vendor/ponytail/.opencode/plugins",
       "commandsSource": "/Users/mikkel/.config/opencode/vendor/ponytail/.opencode/command",
       "commandsPath": "/Users/mikkel/.config/opencode/command",
-      "levels": ["lite", "full", "ultra", "off"],
-      "stateFile": "/Users/mikkel/.config/opencode/.ponytail-active"
+      "levels": [
+        "lite",
+        "full",
+        "ultra",
+        "off"
+      ],
+      "stateFile": "/Users/mikkel/.config/opencode/.ponytail-active",
+      "checkoutCommit": "ebd8654",
+      "status": "updated 2026-12-08 to upstream with the OpenCode 2 port; plugin path is the directory; local skill adaptations restored after the pull"
     },
     {
       "name": "fcm-opencode",
       "type": "external-checkout",
-      "status": "beta",
+      "status": "disabled 2026-12-08: no OpenCode 2 version upstream; relies on the removed V1 config hook",
       "source": "https://github.com/vava-nessa/free-coding-models",
       "checkout": "/Users/mikkel/.local/share/free-coding-models",
       "pluginPath": "/Users/mikkel/.local/share/free-coding-models/packages/fcm-opencode/index.js",
-      "installedPluginPath": "/Users/mikkel/.config/opencode/plugins/fcm-opencode.js",
+      "installedPluginPath": "/Users/mikkel/.config/opencode/plugins-disabled/fcm-opencode.js",
       "cliDependency": "free-coding-models@latest (npm -g, provides API-key config and the fcm-agent-core deps)",
       "nodeResolutionLinks": [
         "/Users/mikkel/.local/share/free-coding-models/node_modules -> /opt/homebrew/lib/node_modules/free-coding-models/node_modules",
         "/Users/mikkel/.local/share/free-coding-models/packages/node_modules/free-coding-models -> ../../ (self-link so 'free-coding-models/src/...' imports resolve)"
       ],
-      "commands": ["fcm", "fcm-status", "fcm-router"],
+      "commands": [
+        "fcm",
+        "fcm-status",
+        "fcm-router"
+      ],
       "cacheFile": "/Users/mikkel/.cache/free-coding-models/fcm-opencode-cache.json",
       "apiKeyConfig": "~/.free-coding-models.json (written by the free-coding-models CLI) or per-provider env vars, e.g. GROQ_API_KEY, CEREBRAS_API_KEY, NVIDIA_API_KEY",
-      "notes": "Not published to npm as a standalone package; requires a git clone of the monorepo. Update by re-cloning/pulling the checkout, not npm."
+      "notes": "Not published to npm as a standalone package; requires a git clone of the monorepo. Update by re-cloning/pulling the checkout, not npm.",
+      "enablePath": "/Users/mikkel/.config/opencode/plugins/fcm-opencode.js"
     }
   ],
   "mcpServers": [
@@ -96,7 +114,11 @@
       "type": "local",
       "package": "chrome-devtools-mcp@latest",
       "enabledByDefault": false,
-      "args": ["--isolated", "--no-usage-statistics", "--no-performance-crux"]
+      "args": [
+        "--isolated",
+        "--no-usage-statistics",
+        "--no-performance-crux"
+      ]
     },
     {
       "name": "context7",
@@ -517,7 +539,36 @@
       "shared-skills/supabase-postgres-best-practices/references/_contributing.md",
       "shared-skills/supabase-postgres-best-practices/references/_template.md"
     ],
-    "excluded": [".git", "node_modules", "__pycache__", "*.pyc", ".DS_Store", ".cache", "*.cache.json", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv", "venv", ".env", ".env.*", "*.pem", "*.key", "*.log", ".playwright-cli", "test-results", "playwright-report", "runtime", "secrets"],
+    "excluded": [
+      ".git",
+      "node_modules",
+      "__pycache__",
+      "*.pyc",
+      ".DS_Store",
+      ".cache",
+      "*.cache.json",
+      ".pytest_cache",
+      ".mypy_cache",
+      ".ruff_cache",
+      ".venv",
+      "venv",
+      ".env",
+      ".env.*",
+      "*.pem",
+      "*.key",
+      "*.log",
+      ".playwright-cli",
+      "test-results",
+      "playwright-report",
+      "runtime",
+      "secrets"
+    ],
     "upstreamUpdateRisk": "Upstream installs, skill generation and vendor updates can overwrite local adaptations; review and reapply snapshots before restarting OpenCode."
+  },
+  "opencodeVersion": {
+    "version": "2.4.6",
+    "updated": "2026-12-08",
+    "previous": "1.19.3",
+    "pluginFormat": "OpenCode 2: default export { id, setup(ctx) }; path entries must be directories; files in ~/.config/opencode/plugins/ auto-load"
   }
 }

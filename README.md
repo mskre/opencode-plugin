@@ -13,16 +13,20 @@ A collection of local plugins and install tracking for my global [OpenCode](http
 Automatically downscales oversized uploaded images so the longest side is at most 2000px. Leaves text, PDFs, animated GIFs, and small images unchanged. Fails open on errors -- if an image can't be processed, it passes through unmodified.
 
 **Supported formats:** PNG, JPEG, WebP, GIF (static only), AVIF, TIFF
+**OpenCode 2:** ported 2026-12-08 to the OpenCode 2 plugin API (default export with `id` and `setup`, `session` `context` hook). OpenCode 2.4.6 already scales uploaded images to 2000px JPEG on its own, so for uploads this plugin is now redundant; it still covers images in tool results.
 
 ### [ponytail](https://github.com/DietrichGebert/ponytail)
 
 External checkout that injects the Ponytail lazy senior developer ruleset into OpenCode every turn and provides `/ponytail` level commands.
 
 **Checkout:** `~/.config/opencode/vendor/ponytail`
-**Plugin path:** `~/.config/opencode/vendor/ponytail/.opencode/plugins/ponytail.mjs`
+**Plugin path:** `~/.config/opencode/vendor/ponytail/.opencode/plugins` (a directory; OpenCode 2 rejects a path to `ponytail.mjs` with "configured plugin path must be a directory")
 **Commands:** symlinked into `~/.config/opencode/command/`
+**Version:** checkout at upstream `ebd8654` (v5.3.3+), which has the OpenCode 2 port. Local skill adaptations were restored over the upstream skills after the pull.
 
-### [fcm-opencode](https://github.com/vava-nessa/free-coding-models/tree/main/packages/fcm-opencode) (beta)
+### [fcm-opencode](https://github.com/vava-nessa/free-coding-models/tree/main/packages/fcm-opencode) (beta, disabled)
+
+**Disabled 2026-12-08.** Upstream has no OpenCode 2 version. The adapter uses the V1 `config` hook to inject providers, and OpenCode 2 removed that hook. The symlink was moved to `~/.config/opencode/plugins-disabled/fcm-opencode.js` so OpenCode 2 no longer auto-loads it. To re-enable, port it to the V2 `catalog` and `command` domains or wait for an upstream release, then move the symlink back to `~/.config/opencode/plugins/`.
 
 OpenCode adapter for `free-coding-models` (FCM): scans free coding LLM providers, ranks them, and lets you hot-swap the active OpenCode model mid-session via `/fcm`. Startup only reads a local cache or the FCM daemon -- no network probe happens unless `/fcm` is run explicitly. API keys are referenced via `{env:...}` placeholders, never inlined into `opencode.json`.
 
@@ -36,7 +40,7 @@ OpenCode adapter for `free-coding-models` (FCM): scans free coding LLM providers
 - `@nick-vi/opencode-type-inject@latest` for direct type injection support.
 - `opencode-goal-plugin@latest` for the `/goal` session objective and auto-continue workflow.
 - `opencode-claude-auth@latest` re-enabled 2026-09-12 in `opencode.json` to use Anthropic models via Claude Code credentials. Run `claude auth login --claudeai` if logged out, then restart OpenCode. `disabled-plugins.json` was not respected by OpenCode when previously disabling this plugin; remove the entry from the `plugin` array to disable it.
-- `magic-compact` v1.1.0 for lossless manual context compression via `/magic-compact`; `/magic-stats` reports token and cost savings.
+- `magic-compact` is disabled since 2026-12-08. The latest release (1.2.2, 2026-08-02) only has the V1 export, and OpenCode 2 rejects it. It was removed from the `plugin` arrays in `opencode.json` and `tui.json`. Re-add it when a release exports an OpenCode 2 definition (`id` plus `setup`).
 
 ## MCP Servers
 
@@ -177,7 +181,7 @@ cd ~/.config/opencode
 bun add sharp
 ```
 
-3. Restart OpenCode. The plugin loads automatically from `~/.config/opencode/plugins/`.
+3. Run `opencode reload` (OpenCode 2) or restart OpenCode. The plugin loads automatically from `~/.config/opencode/plugins/`.
 
 ## Ponytail Installation
 
@@ -187,12 +191,12 @@ mkdir -p ~/.config/opencode/command
 ln -sf ~/.config/opencode/vendor/ponytail/.opencode/command/* ~/.config/opencode/command/
 ```
 
-Add the absolute plugin path to `~/.config/opencode/opencode.json`:
+Add the absolute plugin directory to `~/.config/opencode/opencode.json`. OpenCode 2 needs the directory, not the `ponytail.mjs` file:
 
 ```json
 {
   "plugin": [
-    "/Users/mikkel/.config/opencode/vendor/ponytail/.opencode/plugins/ponytail.mjs"
+    "/Users/mikkel/.config/opencode/vendor/ponytail/.opencode/plugins"
   ]
 }
 ```
@@ -200,6 +204,8 @@ Add the absolute plugin path to `~/.config/opencode/opencode.json`:
 Restart OpenCode after installing or updating Ponytail.
 
 ## fcm-opencode Installation
+
+Disabled on OpenCode 2 (see above). These steps apply to OpenCode 1 only.
 
 The plugin adapter lives in the `free-coding-models` monorepo, not in the published npm package -- clone the repo to get it:
 
@@ -247,7 +253,7 @@ Paste everything below this line into your LLM coding assistant to have it insta
 
 ---
 
-You are installing a global OpenCode plugin that automatically downscales oversized uploaded images (longest side > 2000px) before sending them to the model. It uses the `experimental.chat.messages.transform` hook and depends on `sharp`.
+You are installing a global OpenCode plugin that automatically downscales oversized uploaded images (longest side > 2000px) before sending them to the model. It is an OpenCode 2 plugin: it registers a `session` `context` hook and depends on `sharp`.
 
 Follow these steps exactly, in order.
 
@@ -391,6 +397,64 @@ export async function rewriteMessageParts<T extends FileLikePart>(parts: T[]) {
     }),
   )
 }
+
+// OpenCode 2: the session `context` hook hands over model messages
+// (`@opencode-ai/ai` Message). Images are `media` parts whose `data` is a
+// data URL, raw base64 or bytes, or `file` items inside a tool result.
+
+type ContentPartLike = {
+  type?: string
+  mediaType?: string
+  data?: unknown
+  result?: { type?: string; value?: unknown }
+}
+
+type ToolFileLike = { type?: string; mime?: string; uri?: unknown }
+
+function base64Of(dataUrl: string) {
+  return dataUrl.slice(dataUrl.indexOf(",") + 1)
+}
+
+export async function downscaleMediaData(data: unknown, mime: string): Promise<unknown> {
+  if (data instanceof Uint8Array) {
+    const url = `data:${mime};base64,${Buffer.from(data).toString("base64")}`
+    const resized = await downscaleImageDataUrl(url, mime)
+    return resized === url ? data : new Uint8Array(Buffer.from(base64Of(resized), "base64"))
+  }
+  if (typeof data !== "string") return data
+  if (data.startsWith("data:")) return downscaleImageDataUrl(data, mime)
+  // http(s):, file: and other URLs are left to the provider.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(data)) return data
+  const url = `data:${mime};base64,${data}`
+  const resized = await downscaleImageDataUrl(url, mime)
+  return resized === url ? data : base64Of(resized)
+}
+
+async function rewriteToolFile(item: ToolFileLike) {
+  if (item?.type !== "file" || !item.mime?.startsWith("image/")) return item
+  const uri = await downscaleMediaData(item.uri, item.mime)
+  return uri === item.uri ? item : { ...item, uri }
+}
+
+export async function rewriteContentPart<T extends ContentPartLike>(part: T): Promise<T> {
+  if (part?.type === "media" && part.mediaType?.startsWith("image/")) {
+    const data = await downscaleMediaData(part.data, part.mediaType)
+    return data === part.data ? part : { ...part, data }
+  }
+  if (part?.type === "tool-result" && part.result?.type === "content" && Array.isArray(part.result.value)) {
+    const value = await Promise.all(part.result.value.map(rewriteToolFile))
+    const changed = value.some((item, index) => item !== (part.result!.value as unknown[])[index])
+    return changed ? { ...part, result: { ...part.result, value } } : part
+  }
+  return part
+}
+
+export async function rewriteContextMessages(messages: Array<{ content?: unknown }>) {
+  for (const message of messages) {
+    if (!Array.isArray(message.content)) continue
+    message.content = await Promise.all(message.content.map(rewriteContentPart))
+  }
+}
 ```
 
 ### Step 3: Create the plugin hook
@@ -398,17 +462,30 @@ export async function rewriteMessageParts<T extends FileLikePart>(parts: T[]) {
 Create the file `~/.config/opencode/plugins/image-downscale.ts` with this content:
 
 ```ts
-import type { Plugin } from "@opencode-ai/plugin"
-import { rewriteMessageParts } from "../lib/image-downscale"
+import { rewriteContextMessages } from "../lib/image-downscale"
 
-export const ImageDownscalePlugin: Plugin = async () => {
-  return {
-    "experimental.chat.messages.transform": async (_input, output) => {
-      for (const message of output.messages) {
-        message.parts = await rewriteMessageParts(message.parts)
-      }
-    },
+// OpenCode 2 plugin: a default definition with `id` and `setup`.
+// The session `context` hook runs before every model request, so oversized
+// images are downscaled before they reach the provider.
+type Registration = { dispose(): Promise<void> | void }
+
+type Context = {
+  session: {
+    hook(
+      name: "context",
+      callback: (event: { messages: Array<{ content?: unknown }> }) => Promise<void> | void,
+    ): Promise<Registration>
   }
+}
+
+export const ImageDownscalePlugin = {
+  id: "image-downscale",
+  async setup(ctx: Context) {
+    const registration = await ctx.session.hook("context", async (event) => {
+      await rewriteContextMessages(event.messages)
+    })
+    return () => registration.dispose()
+  },
 }
 
 export default ImageDownscalePlugin
